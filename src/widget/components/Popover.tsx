@@ -9,7 +9,7 @@ export const PRIORITIES = ["Low", "Normal", "High"] as const;
 export interface FormValues { comment: string; type: string; priority: string; author: string }
 interface Props {
   target: Target; anchor: Box; original: { text: string; src: string };
-  busy: boolean; error: string; initialAuthor: string;
+  busy: boolean; busyLabel?: string; error: string; initialAuthor: string;
   onSubmit(v: FormValues): void; onCancel(): void;
 }
 
@@ -17,7 +17,7 @@ const W = 348;
 const chip = (on: boolean) =>
   `rounded-lg px-2.5 py-1 text-xs font-medium transition border ${on ? "border-onion-500 bg-onion-500/15 text-onion-600 dark:text-onion-400" : "border-slate-300/70 text-slate-600 hover:bg-slate-500/10 dark:border-white/15 dark:text-slate-300"}`;
 
-export function Popover({ target, anchor, original, busy, error, initialAuthor, onSubmit, onCancel }: Props) {
+export function Popover({ target, anchor, original, busy, busyLabel, error, initialAuthor, onSubmit, onCancel }: Props) {
   const [comment, setComment] = useState("");
   const [type, setType] = useState<string>(TYPES[0]);
   const [priority, setPriority] = useState<string>("Normal");
@@ -84,7 +84,7 @@ export function Popover({ target, anchor, original, busy, error, initialAuthor, 
         <span class="mr-auto text-[10px] text-slate-500">⌘/Ctrl + Enter</span>
         <button onClick={onCancel} class="rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-500/15 dark:text-slate-300">Cancel</button>
         <button onClick={submit} disabled={busy || !comment.trim()} class="rounded-xl bg-gradient-to-br from-onion-500 to-onion-600 px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:opacity-50">
-          {busy ? "Sending…" : "Send Feedback"}
+          {busy ? busyLabel || "Sending…" : "Send Feedback"}
         </button>
       </div>
     </div>

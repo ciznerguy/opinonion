@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, getConfig, loadToken, saveToken, sendFeedback, setActiveFlag } from "../lib/api";
 import { describeOriginal, deviceOf, labelOf, locateContext, rectsOf, union, cssSelector, xPath } from "../lib/dom";
 import type { Box, FeedbackPayload, Mode, Target } from "../lib/types";
@@ -22,6 +22,7 @@ export function App({ host }: { host: HTMLElement }) {
   const [target, setTarget] = useState<Target | null>(null);
   const [, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState("Sending…");
   const [error, setError] = useState("");
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const [dark, setDark] = useState(() => {
@@ -125,17 +126,27 @@ export function App({ host }: { host: HTMLElement }) {
     return () => { document.removeEventListener("mouseup", onUp, true); document.removeEventListener("touchend", onUp, true); };
   }, [authed, mode, host]);
 
+  // Start the screenshot as soon as a target is chosen, so it is ready by the time "Send" is clicked.
+  const shotRef = useRef<Promise<string | null> | null>(null);
+  useEffect(() => {
+    if (!target || !token) { shotRef.current = null; return; }
+    const boxes = rectsOf(target);
+    shotRef.current = import("../lib/capture")
+      .then((m) => m.captureScreenshot(host, union(boxes), boxes))
+      .catch((e) => { console.warn("[OpinOnion] screenshot failed", e); return null; });
+  }, [target, token, host]);
+
   // ---- Submit -------------------------------------------------------------------
   const submit = useCallback(async (v: FormValues) => {
     if (!target || !token) return;
     setBusy(true); setError("");
-    const boxes = rectsOf(target);
     const orig = describeOriginal(target.el);
-    let screenshot: string | null = null;
-    try {
-      const { captureScreenshot } = await import("../lib/capture");
-      screenshot = await captureScreenshot(host, union(boxes), boxes);
-    } catch (e) { console.warn("[OpinOnion] screenshot failed", e); }
+    setPhase("Preparing screenshot…");
+    // Wait for the background capture (it has usually finished while the user was typing), but never for long.
+    const screenshot = await Promise.race([
+      shotRef.current ?? Promise.resolve(null),
+      new Promise<null>((r) => setTimeout(() => r(null), 9000)),
+    ]);
 
     const payload: FeedbackPayload = {
       siteName: cfg.site || location.hostname, siteKey: cfg.siteKey,
@@ -150,6 +161,7 @@ export function App({ host }: { host: HTMLElement }) {
       userAgent: navigator.userAgent,
       screenshot,
     };
+    setPhase("Sending…");
     try {
       await sendFeedback(cfg, token, payload);
       if (v.author) store.set("opinonion:author", v.author);
@@ -164,7 +176,7 @@ export function App({ host }: { host: HTMLElement }) {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -185,7 +197,7 @@ export function App({ host }: { host: HTMLElement }) {
             <Popover
               key={target.el.localName + targetBoxes.length + (target.selectedText || "")}
               target={target} anchor={union(targetBoxes)} original={describeOriginal(target.el)}
-              busy={busy} error={error} initialAuthor={store.get("opinonion:author") || ""}
+              busy={busy} busyLabel={phase} error={error} initialAuthor={store.get("opinonion:author") || ""}
               onSubmit={submit} onCancel={() => { setTarget(null); setError(""); }}
             />
           )}

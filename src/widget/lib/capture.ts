@@ -18,10 +18,22 @@ export async function captureScreenshot(host: Element, focus: Box, outlines: Box
     scale,
     backgroundColor: getComputedStyle(document.body).backgroundColor === "rgba(0, 0, 0, 0)" ? "#ffffff" : undefined,
     style: { transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`, transformOrigin: "top left" },
-    filter: (n) => n !== host,
-    timeout: 8000,
+    // Heavy pages are slow mostly because of media: skip videos/iframes and anything off-screen (never visible in the crop).
+    filter: (n) => {
+      if (n === host) return false;
+      if (n.nodeType === 1) {
+        const el = n as Element, tag = el.tagName;
+        if (tag === "VIDEO" || tag === "IFRAME") return false;
+        if (tag === "IMG" || tag === "PICTURE" || tag === "CANVAS" || tag === "OBJECT" || tag === "EMBED") {
+          const r = el.getBoundingClientRect();
+          if (r.bottom < -200 || r.top > vh + 200 || r.right < -200 || r.left > vw + 200) return false;
+        }
+      }
+      return true;
+    },
+    timeout: 5000,
   });
-  const full = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), 12000))]);
+  const full = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), 7000))]);
   if (!full) return null;
 
   // Crop: padding around the target, but never smaller than ~1000x560 so small targets keep context.
